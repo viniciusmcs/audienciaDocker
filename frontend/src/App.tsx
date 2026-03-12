@@ -940,19 +940,16 @@ function App() {
                     placeholder="Comarca"
                     value={formVaraComarca.comarca}
                     onChange={(event) => setFormVaraComarca((prev) => ({ ...prev, comarca: event.target.value }))}
-                    required
                   />
                   <input
                     placeholder="Entrancia"
                     value={formVaraComarca.entrancia}
                     onChange={(event) => setFormVaraComarca((prev) => ({ ...prev, entrancia: event.target.value }))}
-                    required
                   />
                   <input
                     placeholder="Competencia"
                     value={formVaraComarca.competencia}
                     onChange={(event) => setFormVaraComarca((prev) => ({ ...prev, competencia: event.target.value }))}
-                    required
                   />
                   <button type="submit" disabled={saving}>Criar Vara/Comarca</button>
                 </form>

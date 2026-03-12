@@ -142,6 +142,27 @@ class VaraComarcaSerializer(serializers.ModelSerializer):
             "atualizado_em",
         ]
         read_only_fields = ["id_vara_comarca", "label", "criado_em", "atualizado_em"]
+        extra_kwargs = {
+            "nome": {"required": False, "allow_blank": True},
+            "comarca": {"required": False, "allow_blank": True},
+            "entrancia": {"required": False, "allow_blank": True},
+            "competencia": {"required": False, "allow_blank": True},
+        }
+
+    def validate(self, attrs):
+        nome = (attrs.get("nome") or "").strip()
+        comarca = (attrs.get("comarca") or "").strip()
+        entrancia = (attrs.get("entrancia") or "").strip()
+        competencia = (attrs.get("competencia") or "").strip()
+
+        if not nome:
+            raise serializers.ValidationError({"nome": "Informe o nome da vara."})
+
+        attrs["nome"] = nome
+        attrs["comarca"] = comarca or "NAO INFORMADO"
+        attrs["entrancia"] = entrancia or "NAO INFORMADO"
+        attrs["competencia"] = competencia or "NAO INFORMADO"
+        return attrs
 
     def get_label(self, obj: VaraComarca) -> str:
         return f"{obj.nome} - {obj.comarca} ({obj.entrancia})"
