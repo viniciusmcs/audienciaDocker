@@ -1,0 +1,41 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: audiencias-web
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DEBUG: ${DJANGO_DEBUG}
+      ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS}
+      FRONTEND_URL: ${FRONTEND_URL}
+      FRONTEND_URLS: ${FRONTEND_URLS}
+      DATABASE_URL: ${DATABASE_URL}
+      DB_SSL_REQUIRE: ${DB_SSL_REQUIRE}
+      SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT}
+    volumes:
+      - sqlite_data:/app/backend/data
+      - media_data:/app/backend/media
+      - static_data:/app/backend/staticfiles
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+    container_name: audiencias-frontend
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "${HOST_PORT}:80"
+    volumes:
+      - media_data:/var/www/media:ro
+      - static_data:/var/www/static:ro
+
+volumes:
+  sqlite_data:
+  media_data:
+  static_data:

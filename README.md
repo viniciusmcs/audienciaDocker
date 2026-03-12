@@ -98,3 +98,48 @@ Frontend local: `http://localhost:5173`
 ## Observacoes
 - Arquivos sensiveis (`.env`) nao devem ser versionados.
 - Em ambiente de producao, configurar `DEBUG=false`, hosts, SSL e variaveis seguras.
+
+## Deploy Docker (VM 10.0.125.4 na porta 8004 com SQLite)
+Este projeto inclui stack Docker para executar backend + frontend sem PostgreSQL, persistindo `db.sqlite3` em volume.
+
+Arquivos usados:
+- `docker-compose.sqlite-8004.yml`
+- `Dockerfile.backend`
+- `Dockerfile.frontend`
+- `docker/nginx/default.conf`
+- `.env.sqlite-8004.example`
+
+Passo a passo:
+1. Copie o exemplo de ambiente:
+   ```bash
+   cp .env.sqlite-8004.example .env.sqlite-8004
+   ```
+2. Edite `.env.sqlite-8004` e defina ao menos:
+   - `DJANGO_SECRET_KEY`
+   - confirme `VITE_API_BASE_URL=http://10.0.125.4:8004`
+   - confirme `HOST_PORT=8004`
+3. Suba os containers:
+   ```bash
+   docker compose --env-file .env.sqlite-8004 -f docker-compose.sqlite-8004.yml up -d --build
+   ```
+4. Verifique status:
+   ```bash
+   docker compose --env-file .env.sqlite-8004 -f docker-compose.sqlite-8004.yml ps
+   ```
+5. Logs (se necessario):
+   ```bash
+   docker compose --env-file .env.sqlite-8004 -f docker-compose.sqlite-8004.yml logs -f
+   ```
+
+URL final:
+- `http://10.0.125.4:8004`
+
+Comandos uteis:
+- Parar:
+  ```bash
+  docker compose --env-file .env.sqlite-8004 -f docker-compose.sqlite-8004.yml down
+  ```
+- Reiniciar com rebuild:
+  ```bash
+  docker compose --env-file .env.sqlite-8004 -f docker-compose.sqlite-8004.yml up -d --build
+  ```
