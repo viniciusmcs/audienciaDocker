@@ -72,6 +72,11 @@ export async function atualizarStatusAudiencia(
   return response.data;
 }
 
+export async function iniciarAndamentoAudiencia(idAudiencia: number): Promise<Audiencia> {
+  const response = await api.post<Audiencia>(`/api/audiencias/${idAudiencia}/iniciar-andamento/`);
+  return response.data;
+}
+
 export async function uploadComprovanteAudiencia(idAudiencia: number, arquivo: File): Promise<Audiencia> {
   const formData = new FormData();
   formData.append("arquivo", arquivo);

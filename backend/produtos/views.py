@@ -451,7 +451,7 @@ class AudienciaViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         enforce_global_admin(self.request.user)
-        audiencia = serializer.save(status_realizacao=None, observacoes="")
+        audiencia = serializer.save(status_realizacao=None, em_andamento=False, observacoes="")
         registrar_historico(audiencia, self.request.user, HistoricoAudiencia.Acao.CRIADA)
 
     def perform_update(self, serializer):
@@ -470,12 +470,28 @@ class AudienciaViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
 
         audiencia.status_realizacao = serializer.validated_data["status_realizacao"]
+        audiencia.em_andamento = False
         if "observacoes" in serializer.validated_data or audiencia.status_realizacao is False:
             audiencia.observacoes = serializer.validated_data.get("observacoes", "")
-        audiencia.save(update_fields=["status_realizacao", "observacoes", "atualizado_em"])
+        audiencia.save(update_fields=["status_realizacao", "em_andamento", "observacoes", "atualizado_em"])
 
         registrar_historico(audiencia, request.user, HistoricoAudiencia.Acao.STATUS_ATUALIZADO)
         return Response(self.get_serializer(audiencia).data)
+
+    @action(detail=True, methods=["post"], url_path="iniciar-andamento")
+    def iniciar_andamento(self, request, pk=None):
+        audiencia = self.get_object()
+        if audiencia.status_realizacao is not None:
+            return Response(
+                {"detail": "Somente audiencias agendadas podem entrar em andamento."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not audiencia.em_andamento:
+            audiencia.em_andamento = True
+            audiencia.save(update_fields=["em_andamento", "atualizado_em"])
+            registrar_historico(audiencia, request.user, HistoricoAudiencia.Acao.ANDAMENTO_INICIADO)
+        return Response(self.get_serializer(audiencia).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post"], url_path="upload-comprovante", parser_classes=[MultiPartParser, FormParser])
     def upload_comprovante(self, request, pk=None):

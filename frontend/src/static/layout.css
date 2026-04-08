@@ -257,6 +257,7 @@ textarea {
 .kpi-card.red .kpi-icon { background: #f34942; }
 .kpi-card.orange .kpi-icon { background: #f39b11; }
 .kpi-card.yellow .kpi-icon { background: #ffbb15; color: #6e4c00; }
+.kpi-card.teal .kpi-icon { background: #14b8a6; color: #ffffff; }
 
 .admin-panel {
   padding: 10px;
@@ -838,6 +839,41 @@ textarea {
   color: #8f1120;
 }
 
+.pill.in_progress {
+  background: #e5f7ec;
+  color: #0f6b3f;
+}
+
+.link-button {
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  color: #145c9e !important;
+  text-decoration: underline;
+  text-align: left;
+  cursor: pointer;
+  display: inline !important;
+  font: inherit;
+  line-height: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.link-button:hover,
+.link-button:focus,
+.link-button:focus-visible,
+.link-button:active {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  color: #0f4e87 !important;
+  outline: none;
+}
+
 .imminent-toast {
   position: fixed;
   top: 18px;
@@ -1049,6 +1085,10 @@ textarea {
 
 .kpi-modal {
   width: min(760px, 100%);
+}
+
+.day-table-modal {
+  width: min(1180px, 100%);
 }
 
 .kpi-modal-body {

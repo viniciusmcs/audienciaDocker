@@ -61,8 +61,9 @@ export interface Audiencia {
   presidio_origem: string;
   tipo_audiencia: string;
   link_whatsapp: string;
+  em_andamento: boolean;
   status_realizacao: boolean | null;
-  status_label: "AGENDADA" | "REALIZADA" | "NAO_REALIZADA";
+  status_label: "AGENDADA" | "EM_ANDAMENTO" | "REALIZADA" | "NAO_REALIZADA";
   observacoes: string;
   comprovante_url: string;
   comprovante_nome: string;

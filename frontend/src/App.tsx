@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from "react";
 import { AxiosError } from "axios";
 import { isAuthenticated, login, logout, obterUsuarioAtual } from "./services/authService";
 import {
@@ -17,6 +17,7 @@ import {
   criarUsuario,
   importarInternosJson,
   importarVarasComarcasXlsx,
+  iniciarAndamentoAudiencia,
   listarAudiencias,
   listarGrupos,
   listarInternos,
@@ -30,7 +31,7 @@ import type { Audiencia, Grupo, HistoricoAudiencia, Interno, TipoAudiencia, Unid
 
 type ViewMode = "month" | "week";
 type StatusFilter = "todos" | "agendada" | "realizada" | "nao_realizada" | "justificada";
-type KpiKey = "total" | "agendadas" | "realizadas" | "naoRealizadas" | "saldoARealizar" | "justificadas";
+type KpiKey = "total" | "agendadas" | "emAndamento" | "realizadas" | "naoRealizadas" | "saldoARealizar" | "justificadas";
 
 interface CalendarDay {
   date: Date;
@@ -102,6 +103,7 @@ function App() {
   const [statusModal, setStatusModal] = useState<"REALIZADA" | "NAO_REALIZADA">("REALIZADA");
   const [obsModal, setObsModal] = useState("");
   const [arquivoModal, setArquivoModal] = useState<File | null>(null);
+  const [arquivoCadastroAudiencia, setArquivoCadastroAudiencia] = useState<File | null>(null);
   const [loadingHistorico, setLoadingHistorico] = useState(false);
 
   const [xlsxFile, setXlsxFile] = useState<File | null>(null);
@@ -191,7 +193,7 @@ function App() {
   const adminTableAudiencias = useMemo(
     () =>
       audienciasOrdenadas.filter((item) => {
-        const varaComarca = `${item.vara_nome} - ${item.comarca}`;
+        const varaComarca = formatVaraComarca(item.vara_nome, item.comarca);
         return (
           matchesFilter(item.interno_nome, adminTableFilters.interno_nome) &&
           matchesFilter(item.data_audiencia, adminTableFilters.data_audiencia) &&
@@ -217,12 +219,14 @@ function App() {
   );
   const dashboardMetrics = useMemo(() => {
     const agendadas = audiencias.filter((item) => item.status_realizacao === null).length;
+    const emAndamento = audiencias.filter((item) => item.status_realizacao === null && item.em_andamento).length;
     const realizadas = audiencias.filter((item) => item.status_realizacao === true).length;
     const naoRealizadas = audiencias.filter((item) => item.status_realizacao === false).length;
     const justificadas = audiencias.filter((item) => item.justificada).length;
     return {
       total: audiencias.length,
       agendadas,
+      emAndamento,
       realizadas,
       naoRealizadas,
       justificadas,
@@ -233,6 +237,7 @@ function App() {
     () => ({
       total: audiencias,
       agendadas: audiencias.filter((item) => item.status_realizacao === null),
+      emAndamento: audiencias.filter((item) => item.status_realizacao === null && item.em_andamento),
       realizadas: audiencias.filter((item) => item.status_realizacao === true),
       naoRealizadas: audiencias.filter((item) => item.status_realizacao === false),
       saldoARealizar: audiencias.filter((item) => item.status_realizacao !== true),
@@ -244,6 +249,7 @@ function App() {
     () => ({
       total: { title: "Audiencias Totais", count: dashboardMetrics.total, items: kpiCollections.total },
       agendadas: { title: "Agendadas", count: dashboardMetrics.agendadas, items: kpiCollections.agendadas },
+      emAndamento: { title: "Em Andamento", count: dashboardMetrics.emAndamento, items: kpiCollections.emAndamento },
       realizadas: { title: "Realizadas", count: dashboardMetrics.realizadas, items: kpiCollections.realizadas },
       naoRealizadas: { title: "Nao Realizadas", count: dashboardMetrics.naoRealizadas, items: kpiCollections.naoRealizadas },
       saldoARealizar: { title: "Saldo a Realizar", count: dashboardMetrics.saldoARealizar, items: kpiCollections.saldoARealizar },
@@ -586,6 +592,23 @@ function App() {
     }
   }
 
+  async function handleAbrirLinkReuniao(audiencia: Audiencia, event?: MouseEvent<HTMLElement>) {
+    event?.stopPropagation();
+    if (!audiencia.link_whatsapp) {
+      return;
+    }
+    window.open(audiencia.link_whatsapp, "_blank", "noopener,noreferrer");
+    try {
+      const updated = await iniciarAndamentoAudiencia(audiencia.id_audiencia);
+      updateAudienciaCache(updated);
+      if (modalAudiencia?.id_audiencia === updated.id_audiencia) {
+        setModalAudiencia(updated);
+      }
+    } catch {
+      // O objetivo principal e abrir a reuniao; falha ao marcar andamento nao bloqueia abertura.
+    }
+  }
+
   async function handleImportXlsx(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!xlsxFile) {
@@ -714,7 +737,7 @@ function App() {
         competencia: formVaraComarca.competencia.trim(),
       });
       setFormVaraComarca({ nome: "", comarca: "", entrancia: "", competencia: "" });
-      setVaraBusca(created.label);
+      setVaraBusca(formatVaraComarca(created.nome, created.comarca));
       setFormAudiencia((prev) => ({ ...prev, id_vara_comarca: created.id_vara_comarca }));
       setInfo("Vara/Comarca criada.");
     } catch (error) {
@@ -759,7 +782,10 @@ function App() {
     setErro("");
     setInfo("");
     try {
-      await criarAudiencia(formAudiencia);
+      const created = await criarAudiencia(formAudiencia);
+      if (arquivoCadastroAudiencia) {
+        await uploadComprovanteAudiencia(created.id_audiencia, arquivoCadastroAudiencia);
+      }
       await loadAudiencias();
       setFormAudiencia((prev) => ({
         ...prev,
@@ -767,11 +793,12 @@ function App() {
         tipo_audiencia: "",
         link_whatsapp: "",
       }));
+      setArquivoCadastroAudiencia(null);
       setPresidioSugestoes([]);
       setTipoAudienciaSugestoes([]);
       setInternoBusca("");
       setInternoSugestoes([]);
-      setInfo("Audiencia criada.");
+      setInfo(arquivoCadastroAudiencia ? "Audiencia criada com comprovante." : "Audiencia criada.");
     } catch (error) {
       setErro(getErrorMessage(error));
     } finally {
@@ -871,7 +898,7 @@ function App() {
               aria-expanded={!adminMenuCollapsed}
             >
               <span>Painel Admin Global</span>
-              <span className={`panel-arrow ${adminMenuCollapsed ? "collapsed" : ""}`}>▼</span>
+              <span className={`panel-arrow ${adminMenuCollapsed ? "collapsed" : ""}`}>?</span>
             </button>
           </h2>
           {!adminMenuCollapsed && (<>
@@ -881,42 +908,42 @@ function App() {
               className={`menu-btn ${activeAdminMenu === "varas" ? "active" : ""}`}
               onClick={() => setActiveAdminMenu(activeAdminMenu === "varas" ? null : "varas")}
             >
-             📁 Importar Varas/Comarcas
+             ?? Importar Varas/Comarcas
             </button>
             <button 
               type="button" 
               className={`menu-btn ${activeAdminMenu === "unidade" ? "active" : ""}`}
               onClick={() => setActiveAdminMenu(activeAdminMenu === "unidade" ? null : "unidade")}
             > 
-              🏢 Nova Unidade
+              ?? Nova Unidade
             </button>
             <button 
               type="button" 
               className={`menu-btn ${activeAdminMenu === "grupo" ? "active" : ""}`}
               onClick={() => setActiveAdminMenu(activeAdminMenu === "grupo" ? null : "grupo")}
             >
-              👥 Novo Grupo
+              ?? Novo Grupo
             </button>
             <button 
               type="button" 
               className={`menu-btn ${activeAdminMenu === "usuario" ? "active" : ""}`}
               onClick={() => setActiveAdminMenu(activeAdminMenu === "usuario" ? null : "usuario")}
             >
-              👤 Novo Usuario
+              ?? Novo Usuario
             </button>
             <button 
               type="button" 
               className={`menu-btn ${activeAdminMenu === "interno" ? "active" : ""}`}
               onClick={() => setActiveAdminMenu(activeAdminMenu === "interno" ? null : "interno")}
             >
-              🔒 Novo Interno
+              ?? Novo Interno
             </button>
             <button 
               type="button" 
               className={`menu-btn ${activeAdminMenu === "tipo_audiencia" ? "active" : ""}`}
               onClick={() => setActiveAdminMenu(activeAdminMenu === "tipo_audiencia" ? null : "tipo_audiencia")}
             >
-              📋 Tipo Audiencia
+              ?? Tipo Audiencia
             </button>
           </nav>
 
@@ -1049,8 +1076,8 @@ function App() {
             aria-expanded={!adminPanelCollapsed}
             aria-controls="admin-panel-content"
           >
-            <span>Nova Audiência</span>
-            <span className={`panel-arrow ${adminPanelCollapsed ? "collapsed" : ""}`}>▼</span>
+            <span>Nova Audi�ncia</span>
+            <span className={`panel-arrow ${adminPanelCollapsed ? "collapsed" : ""}`}>?</span>
           </button>
         </h2>
         {!adminPanelCollapsed && (
@@ -1083,12 +1110,12 @@ function App() {
                       key={vara.id_vara_comarca}
                       type="button"
                       onClick={() => {
-                        setVaraBusca(vara.label);
+                        setVaraBusca(formatVaraComarca(vara.nome, vara.comarca));
                         setFormAudiencia((prev) => ({ ...prev, id_vara_comarca: vara.id_vara_comarca }));
                         setVaraSugestoes([]);
                       }}
                     >
-                      {vara.label}
+                      {formatVaraComarca(vara.nome, vara.comarca)}
                     </button>
                   ))}
                 </div>
@@ -1143,6 +1170,10 @@ function App() {
                 </div>
               )}
               <input placeholder="Link WhatsApp" value={formAudiencia.link_whatsapp} onChange={(event) => setFormAudiencia((prev) => ({ ...prev, link_whatsapp: event.target.value }))} />
+              <label className="dropzone">
+                <input type="file" accept=".pdf" onChange={(event) => setArquivoCadastroAudiencia(event.target.files?.[0] ?? null)} />
+                <span>{arquivoCadastroAudiencia ? arquivoCadastroAudiencia.name : ""}</span>
+              </label>
               <p className="muted">Ao cadastrar, a audiencia entra automaticamente como AGENDADA.</p>
               <button type="submit" disabled={saving}>Criar Audiencia</button>
             </form>
@@ -1199,42 +1230,49 @@ function App() {
         <header className="kpi-header">Producao do Servico</header>
         <div className="kpi-grid">
           <article className="kpi-card neutral" role="button" tabIndex={0} onClick={() => setActiveKpi("total")} onKeyDown={(event) => event.key === "Enter" && setActiveKpi("total")}>
-            <span className="kpi-icon">★</span>
+            <span className="kpi-icon">?</span>
             <div>
               <p className="kpi-title">Audiencias Totais</p>
               <strong>{dashboardMetrics.total}</strong>
             </div>
           </article>
           <article className="kpi-card blue" role="button" tabIndex={0} onClick={() => setActiveKpi("agendadas")} onKeyDown={(event) => event.key === "Enter" && setActiveKpi("agendadas")}>
-            <span className="kpi-icon">🗓</span>
+            <span className="kpi-icon">??</span>
             <div>
               <p className="kpi-title">Agendadas</p>
               <strong>{dashboardMetrics.agendadas}</strong>
             </div>
           </article>
+          <article className="kpi-card teal" role="button" tabIndex={0} onClick={() => setActiveKpi("emAndamento")} onKeyDown={(event) => event.key === "Enter" && setActiveKpi("emAndamento")}>
+            <span className="kpi-icon">{">>"}</span>
+            <div>
+              <p className="kpi-title">Em Andamento</p>
+              <strong>{dashboardMetrics.emAndamento}</strong>
+            </div>
+          </article>
           <article className="kpi-card green" role="button" tabIndex={0} onClick={() => setActiveKpi("realizadas")} onKeyDown={(event) => event.key === "Enter" && setActiveKpi("realizadas")}>
-            <span className="kpi-icon">✔</span>
+            <span className="kpi-icon">?</span>
             <div>
               <p className="kpi-title">Realizadas</p>
               <strong>{dashboardMetrics.realizadas}</strong>
             </div>
           </article>
           <article className="kpi-card red" role="button" tabIndex={0} onClick={() => setActiveKpi("naoRealizadas")} onKeyDown={(event) => event.key === "Enter" && setActiveKpi("naoRealizadas")}>
-            <span className="kpi-icon">⛔</span>
+            <span className="kpi-icon">?</span>
             <div>
               <p className="kpi-title">Nao Realizadas</p>
               <strong>{dashboardMetrics.naoRealizadas}</strong>
             </div>
           </article>
           <article className="kpi-card orange" role="button" tabIndex={0} onClick={() => setActiveKpi("saldoARealizar")} onKeyDown={(event) => event.key === "Enter" && setActiveKpi("saldoARealizar")}>
-            <span className="kpi-icon">⏱</span>
+            <span className="kpi-icon">?</span>
             <div>
               <p className="kpi-title">Saldo a Realizar</p>
               <strong>{dashboardMetrics.saldoARealizar}</strong>
             </div>
           </article>
           <article className="kpi-card yellow" role="button" tabIndex={0} onClick={() => setActiveKpi("justificadas")} onKeyDown={(event) => event.key === "Enter" && setActiveKpi("justificadas")}>
-            <span className="kpi-icon">✓</span>
+            <span className="kpi-icon">?</span>
             <div>
               <p className="kpi-title">Justificadas</p>
               <strong>{dashboardMetrics.justificadas}</strong>
@@ -1307,14 +1345,19 @@ function App() {
                         <td>{item.interno_nome}</td>
                         <td>{formatDateBR(item.data_audiencia)}</td>
                         <td>{item.horario.slice(0, 5)}</td>
-                        <td>{item.vara_nome} - {item.comarca}</td>
+                        <td>{formatVaraComarca(item.vara_nome, item.comarca)}</td>
                         <td>{item.presidio_origem}</td>
                         <td>{item.tipo_audiencia}</td>
                         <td>
                           {item.link_whatsapp ? (
-                            <a href={item.link_whatsapp} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>
-                              {item.link_whatsapp}
-                            </a>
+                            <>
+                              <a href={item.link_whatsapp} className="link-button" onClick={(event) => {
+                                event.preventDefault();
+                                void handleAbrirLinkReuniao(item, event);
+                              }}>
+                                {item.link_whatsapp}
+                              </a>
+                            </>
                           ) : (
                             <span className="muted">Nao informado</span>
                           )}
@@ -1368,9 +1411,7 @@ function App() {
                     className={`day-cell ${day.inCurrentMonth ? "" : "outside"} ${day.iso === selectedDay ? "selected" : ""}`}
                     onClick={() => {
                       setSelectedDay(day.iso);
-                      if (items.length > 4) {
-                        setOverflowDayModal(day.iso);
-                      }
+                      setOverflowDayModal(day.iso);
                     }}
                   >
                     <header>
@@ -1439,7 +1480,7 @@ function App() {
 
       {!isAdminTableView && overflowDayModal && (
         <section className="modal-backdrop" role="dialog" aria-modal="true">
-          <article className="modal kpi-modal">
+          <article className="modal kpi-modal day-table-modal">
             <header className="row-between">
               <div>
                 <h3>Audiencias do Dia</h3>
@@ -1450,22 +1491,51 @@ function App() {
               <button type="button" className="ghost" onClick={() => setOverflowDayModal(null)}>Fechar</button>
             </header>
             <div className="kpi-modal-body">
-              <ul className="kpi-list">
-                {overflowDayItems.map((item) => (
-                  <li key={item.id_audiencia}>
-                    <button
-                      type="button"
-                      className="kpi-list-item"
-                      onClick={() => {
-                        setOverflowDayModal(null);
-                        void openAudienciaModal(item);
-                      }}
-                    >
-                      <strong>#{item.id_audiencia}</strong> - {item.interno_nome} - {item.horario.slice(0, 5)} - {statusLabel(item)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <div className="audience-table-wrapper">
+                <table className="audience-table">
+                  <thead>
+                    <tr>
+                      <th>NOME DO PRESO</th>
+                      <th>DATA DA AUDIENCIA</th>
+                      <th>HORARIO</th>
+                      <th>VARA - COMARCA</th>
+                      <th>PRESIDIO</th>
+                      <th>TIPO AUDIENCIA</th>
+                      <th>LINK OU WHATSAPP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {overflowDayItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="table-empty">Nenhuma audiencia para este dia.</td>
+                      </tr>
+                    ) : (
+                      overflowDayItems.map((item) => (
+                        <tr key={item.id_audiencia} onClick={() => void openAudienciaModal(item)}>
+                          <td>{item.interno_nome}</td>
+                          <td>{formatDateBR(item.data_audiencia)}</td>
+                          <td>{item.horario.slice(0, 5)}</td>
+                          <td>{formatVaraComarca(item.vara_nome, item.comarca)}</td>
+                          <td>{item.presidio_origem}</td>
+                          <td>{item.tipo_audiencia}</td>
+                          <td>
+                            {item.link_whatsapp ? (
+                              <a href={item.link_whatsapp} className="link-button" onClick={(event) => {
+                                event.preventDefault();
+                                void handleAbrirLinkReuniao(item, event);
+                              }}>
+                                {item.link_whatsapp}
+                              </a>
+                            ) : (
+                              <span className="muted">Nao informado</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </article>
         </section>
@@ -1484,12 +1554,15 @@ function App() {
 
             <div className="detail-grid">
               <p><strong>Data/Horario:</strong> {formatDateBR(modalAudiencia.data_audiencia)} as {modalAudiencia.horario.slice(0, 5)}</p>
-              <p><strong>Vara/Comarca:</strong> {modalAudiencia.vara_nome} - {modalAudiencia.comarca}</p>
+              <p><strong>Vara/Comarca:</strong> {formatVaraComarca(modalAudiencia.vara_nome, modalAudiencia.comarca)}</p>
               <p><strong>Tipo:</strong> {modalAudiencia.tipo_audiencia}</p>
               {modalAudiencia.link_whatsapp ? (
                 <p>
                   <strong>Link da reuniao:</strong>{" "}
-                  <a href={modalAudiencia.link_whatsapp} target="_blank" rel="noreferrer">
+                  <a href={modalAudiencia.link_whatsapp} target="_blank" rel="noreferrer" onClick={(event) => {
+                    event.preventDefault();
+                    void handleAbrirLinkReuniao(modalAudiencia, event);
+                  }}>
                     {modalAudiencia.link_whatsapp}
                   </a>
                 </p>
@@ -1669,7 +1742,10 @@ function addDays(date: Date, days: number): Date {
   return clone;
 }
 
-function statusClass(audiencia: Audiencia, now: Date): "done" | "pending" | "justified" | "scheduled" | "imminent" {
+function statusClass(audiencia: Audiencia, now: Date): "done" | "pending" | "justified" | "scheduled" | "imminent" | "in_progress" {
+  if (audiencia.em_andamento && audiencia.status_realizacao === null) {
+    return "in_progress";
+  }
   if (isImminentAudiencia(audiencia, now)) {
     return "imminent";
   }
@@ -1684,6 +1760,9 @@ function statusClass(audiencia: Audiencia, now: Date): "done" | "pending" | "jus
 
 function statusLabel(audiencia: Audiencia): string {
   if (audiencia.status_realizacao === null) {
+    if (audiencia.em_andamento) {
+      return "Em andamento";
+    }
     return "Agendada";
   }
   if (audiencia.justificada) {
@@ -1693,7 +1772,7 @@ function statusLabel(audiencia: Audiencia): string {
 }
 
 function isImminentAudiencia(audiencia: Audiencia, now: Date): boolean {
-  if (audiencia.status_realizacao !== null) {
+  if (audiencia.status_realizacao !== null || audiencia.em_andamento) {
     return false;
   }
   const start = parseAudienciaDateTime(audiencia);
@@ -1706,6 +1785,25 @@ function parseAudienciaDateTime(audiencia: Audiencia): Date {
   const [year, month, day] = audiencia.data_audiencia.split("-").map(Number);
   const [hour, minute] = audiencia.horario.split(":").map(Number);
   return new Date(year, (month || 1) - 1, day || 1, hour || 0, minute || 0, 0, 0);
+}
+
+function normalizeDisplayValue(value: string | null | undefined): string {
+  return (value ?? "").replace(/\s+/g, " ").trim();
+}
+
+function isNaoInformado(value: string | null | undefined): boolean {
+  const normalized = normalizeDisplayValue(value).toLocaleUpperCase();
+  return normalized === "NAO INFORMADO" || normalized === "(NAO INFORMADO)" || normalized.includes("NAO INFORMADO");
+}
+
+function formatVaraComarca(varaNome: string | null | undefined, comarca: string | null | undefined): string {
+  const vara = normalizeDisplayValue(varaNome);
+  const comarcaNormalizada = normalizeDisplayValue(comarca);
+  const mostrarComarca = comarcaNormalizada && !isNaoInformado(comarcaNormalizada);
+  if (!vara) {
+    return mostrarComarca ? comarcaNormalizada : "";
+  }
+  return mostrarComarca ? `${vara} - ${comarcaNormalizada}` : vara;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -1732,3 +1830,5 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default App;
+
+

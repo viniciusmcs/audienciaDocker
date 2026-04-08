@@ -223,6 +223,7 @@ class AudienciaSerializer(serializers.ModelSerializer):
             "presidio_origem",
             "tipo_audiencia",
             "link_whatsapp",
+            "em_andamento",
             "status_realizacao",
             "status_label",
             "observacoes",
@@ -241,6 +242,7 @@ class AudienciaSerializer(serializers.ModelSerializer):
             "unidade_nome",
             "vara_nome",
             "comarca",
+            "em_andamento",
             "comprovante_nome",
             "comprovante_download_url",
             "status_label",
@@ -287,6 +289,8 @@ class AudienciaSerializer(serializers.ModelSerializer):
 
     def get_status_label(self, obj: Audiencia) -> str:
         if obj.status_realizacao is None:
+            if obj.em_andamento:
+                return "EM_ANDAMENTO"
             return "AGENDADA"
         if obj.status_realizacao is True:
             return "REALIZADA"

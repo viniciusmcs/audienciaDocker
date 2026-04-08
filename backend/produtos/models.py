@@ -239,6 +239,7 @@ class Audiencia(models.Model):
     presidio_origem = models.CharField(max_length=220)
     tipo_audiencia = models.CharField(max_length=140)
     link_whatsapp = models.URLField(blank=True)
+    em_andamento = models.BooleanField(default=False)
     status_realizacao = models.BooleanField(null=True, blank=True, default=None)
     observacoes = models.TextField(blank=True)
     comprovante_url = models.CharField(max_length=600, blank=True)
@@ -298,6 +299,7 @@ class HistoricoAudiencia(models.Model):
         EDITADA = "EDITADA", "Editada"
         STATUS_ATUALIZADO = "STATUS_ATUALIZADO", "Status atualizado"
         COMPROVANTE_ENVIADO = "COMPROVANTE_ENVIADO", "Comprovante enviado"
+        ANDAMENTO_INICIADO = "ANDAMENTO_INICIADO", "Andamento iniciado"
 
     id_historico = models.BigAutoField(primary_key=True)
     id_audiencia = models.ForeignKey(
