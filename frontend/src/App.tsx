@@ -952,6 +952,7 @@ function App() {
               {activeAdminMenu === "varas" && (<>
                 <form className="admin-form" onSubmit={handleImportXlsx}>
                   <h3>Importar Varas/Comarcas (XLSX)</h3>
+                  <p className="muted">Modelo: Nome, COMARCA, ENTRANCIA, COMPETENCIA. Somente Nome e obrigatorio.</p>
                   <input type="file" accept=".xlsx" onChange={(event) => setXlsxFile(event.target.files?.[0] ?? null)} />
                   <button type="submit" disabled={saving}>Importar</button>
                 </form>

@@ -1,7 +1,10 @@
 from datetime import timedelta
+from io import BytesIO
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import Workbook
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -113,3 +116,40 @@ class AudienciaRBACAndValidationTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("horario", response.data)
+
+    def test_importar_varas_comarcas_aceita_modelo_com_apenas_nome(self):
+        self.client.force_authenticate(user=self.admin)
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Mapas de Audiencia"
+        sheet.append(["Nome", "COMARCA", "ENTRANCIA", "COMPETENCIA"])
+        sheet.append(["15ª VARA FEDERAL DF", None, None, None])
+        sheet.append(["1ª VARA CRIMINAL", None, None, None])
+
+        buffer = BytesIO()
+        workbook.save(buffer)
+        buffer.seek(0)
+        arquivo = SimpleUploadedFile(
+            "LISTA_COMARCAS.xlsx",
+            buffer.read(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+        response = self.client.post(
+            reverse("vara-comarca-importar-xlsx"),
+            {"arquivo": arquivo},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["criadas"], 2)
+        self.assertEqual(response.data["ignoradas"], 0)
+        self.assertTrue(
+            VaraComarca.objects.filter(
+                nome="15ª VARA FEDERAL DF",
+                comarca="NAO INFORMADO",
+                entrancia="NAO INFORMADO",
+                competencia="NAO INFORMADO",
+            ).exists()
+        )

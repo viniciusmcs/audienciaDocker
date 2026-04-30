@@ -359,14 +359,11 @@ class VaraComarcaViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             for row in rows:
                 nome = str(row[normalized_header["nome"]] or "").strip()
-                comarca = str(row[normalized_header["comarca"]] or "").strip()
-                entrancia = str(row[normalized_header["entrancia"]] or "").strip()
-                competencia = str(row[normalized_header["competencia"]] or "").strip()
+                comarca = str(row[normalized_header["comarca"]] or "").strip() or "NAO INFORMADO"
+                entrancia = str(row[normalized_header["entrancia"]] or "").strip() or "NAO INFORMADO"
+                competencia = str(row[normalized_header["competencia"]] or "").strip() or "NAO INFORMADO"
 
-                if not any([nome, comarca, entrancia, competencia]):
-                    continue
-                if not all([nome, comarca, entrancia, competencia]):
-                    ignored_count += 1
+                if not nome:
                     continue
 
                 _, created = VaraComarca.objects.get_or_create(

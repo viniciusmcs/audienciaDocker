@@ -92,7 +92,7 @@ Frontend local: `http://localhost:5173`
   - `/api/historicos-audiencia/`
 
 ## Importacao de dados
-- Varas/Comarcas (XLSX): colunas obrigatorias `nome`, `comarca`, `entrancia`, `competencia`.
+- Varas/Comarcas (XLSX): cabecalho `Nome`, `COMARCA`, `ENTRANCIA`, `COMPETENCIA`; somente `Nome` precisa estar preenchido.
 - Internos (JSON): layout esperado pelo endpoint `/api/internos/importar-json/`.
 
 ## Observacoes
